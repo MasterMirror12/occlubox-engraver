@@ -1,4 +1,4 @@
-// server.js - Minimale Version für Render.com
+// server.js - GEFIXTE Version mit funktionierendem CORS
 // OccluBox Label Engraver - Echte 3D Gravur
 
 const express = require('express');
@@ -14,12 +14,23 @@ const { booleans, primitives, transforms, measurements } = jscad;
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// CORS - WICHTIG für externe Aufrufe!
-app.use(cors({
-  origin: '*', // Erlaubt alle Origins (später einschränken auf deine Domain)
-  methods: ['GET', 'POST'],
-  allowedHeaders: ['Content-Type']
-}));
+// CORS - GEFIXT! Erlaubt alle Origins
+app.use(cors());
+
+// Zusätzliche Headers für maximale Kompatibilität
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(200);
+  } else {
+    next();
+  }
+});
+
+// Body Parser für JSON
+app.use(express.json());
 
 // Multer für Datei-Upload
 const upload = multer({ 
@@ -287,13 +298,23 @@ app.get('/', (req, res) => {
     status: 'OK',
     service: 'OccluBox Label Engraver (Minimal)',
     version: '1.0.0',
-    message: 'API läuft! Nutze POST /engrave für Gravur.'
+    message: 'API läuft! Nutze POST /engrave für Gravur.',
+    cors: 'enabled'
+  });
+});
+
+// Test Endpoint
+app.get('/test', (req, res) => {
+  res.json({
+    message: 'Test erfolgreich!',
+    timestamp: new Date().toISOString()
   });
 });
 
 // Gravur Endpoint
 app.post('/engrave', upload.single('stl'), async (req, res) => {
   console.log('\n=== Neue Anfrage ===');
+  console.log('Origin:', req.headers.origin);
   
   try {
     if (!req.file) {
@@ -317,11 +338,13 @@ app.post('/engrave', upload.single('stl'), async (req, res) => {
       position
     });
     
-    // Sende Ergebnis
+    // Sende Ergebnis mit expliziten Headers
     res.set({
       'Content-Type': 'application/octet-stream',
       'Content-Disposition': `attachment; filename="${operation}_${text}_${Date.now()}.stl"`,
-      'Access-Control-Allow-Origin': '*'
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type'
     });
     
     res.send(Buffer.from(result));
@@ -336,8 +359,18 @@ app.post('/engrave', upload.single('stl'), async (req, res) => {
   }
 });
 
-// CORS Preflight
-app.options('/engrave', cors());
+// OPTIONS Handler für CORS Preflight
+app.options('*', (req, res) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
+  res.sendStatus(200);
+});
+
+// 404 Handler
+app.use((req, res) => {
+  res.status(404).json({ error: 'Endpoint nicht gefunden' });
+});
 
 // Server starten
 const server = app.listen(PORT, '0.0.0.0', () => {
@@ -346,6 +379,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 ║   OccluBox Engraver (Minimal)         ║
 ║   Port: ${PORT}                          ║
 ║   Status: BEREIT                       ║
+║   CORS: AKTIVIERT                      ║
 ╚════════════════════════════════════════╝
   `);
 });
